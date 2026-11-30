@@ -244,8 +244,19 @@ async def download_chromedriver() -> tuple[str, Path]:
     return version, driver_path
 
 
-def create_driver(driver_path: Path, timeout_seconds: int, user_data_dir: Path | None) -> webdriver.Chrome:
+def create_driver(
+        driver_path: Path,
+        timeout_seconds: int,
+        user_data_dir: Path | None,
+        proxy_url: str | None = None,
+) -> webdriver.Chrome:
     options = Options()
+    if proxy_url is not None:
+        # All traffic must go through the filtering proxy. "<-loopback>" removes Chrome's implicit
+        # bypass for localhost/127.0.0.1, and the WebRTC policy stops UDP from leaving the proxy path.
+        options.add_argument(f"--proxy-server={proxy_url}")
+        options.add_argument("--proxy-bypass-list=<-loopback>")
+        options.add_argument("--force-webrtc-ip-handling-policy=disable_non_proxied_udp")
     options.add_argument('--disable-blink-features=AutomationControlled')
     options.add_argument("--headless=new")
     options.add_argument("--disable-gpu")

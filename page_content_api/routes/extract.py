@@ -9,7 +9,7 @@ from selenium.webdriver.chrome.webdriver import WebDriver
 
 from ..browser import CHALLENGE, CloudflareChallengeError, DriverPool, extract_markdown
 from ..config import CHALLENGE_WAIT_SECONDS, MAX_MARKDOWN_CHARS, TIMEOUT_SECONDS
-from ..validation import is_http_url, looks_local_host, parse_bool_param
+from ..validation import BlockedDestinationError, is_http_url, looks_local_host, parse_bool_param
 
 LOGGER = logging.getLogger(__name__)
 
@@ -90,6 +90,9 @@ async def handle_extract(request: web.Request) -> web.Response:
     except (TimeoutError, TimeoutException):
         LOGGER.warning("Request timed out for url=%s", url)
         return web.json_response({"error": "Page load timed out."}, status=504)
+    except BlockedDestinationError:
+        LOGGER.warning("Request for url=%s ended on a local/private host", url)
+        return web.json_response({"error": "Redirected to a local/private host."}, status=403)
     except CloudflareChallengeError as exc:
         if exc.kind == CHALLENGE:
             return web.json_response(

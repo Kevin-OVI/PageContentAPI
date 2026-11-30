@@ -7,8 +7,9 @@ import page_content_api.app_factory as app_factory
 
 
 class DummyPool:
-    def __init__(self, driver_path, timeout_seconds, min_active, max_active, idle_timeout_seconds):
+    def __init__(self, driver_path, timeout_seconds, min_active, max_active, idle_timeout_seconds, proxy_url):
         self.init_args = (driver_path, timeout_seconds, min_active, max_active, idle_timeout_seconds)
+        self.proxy_url = proxy_url
         self.initialized = False
         self.closed = False
 
@@ -33,10 +34,13 @@ async def test_on_startup_and_cleanup(monkeypatch):
     pool = app["driver_pool"]
     assert isinstance(pool, DummyPool)
     assert pool.initialized is True
+    assert pool.proxy_url.startswith("http://127.0.0.1:")
+    assert app["egress_proxy"] is not None
 
     await app_factory.on_cleanup(app)
     assert pool.closed is True
     assert app["driver_pool"] is None
+    assert app["egress_proxy"] is None
 
 
 def test_create_app_routes():

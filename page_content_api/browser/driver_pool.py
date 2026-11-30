@@ -56,6 +56,7 @@ class DriverPool:
         "min_active",
         "max_active",
         "idle_timeout_seconds",
+        "proxy_url",
         "_idle_drivers",
         "_in_use_drivers",
         "_release_condition",
@@ -63,7 +64,15 @@ class DriverPool:
         "_closed"
     )
 
-    def __init__(self, driver_path: Path, timeout_seconds: int, min_active: int, max_active: int, idle_timeout_seconds: int):
+    def __init__(
+            self,
+            driver_path: Path,
+            timeout_seconds: int,
+            min_active: int,
+            max_active: int,
+            idle_timeout_seconds: int,
+            proxy_url: str | None = None,
+    ):
         if min_active < 0:
             raise ValueError("min_active must be non-negative")
         if max_active <= 0:
@@ -76,6 +85,7 @@ class DriverPool:
         self.min_active = min_active
         self.max_active = max_active
         self.idle_timeout_seconds = idle_timeout_seconds
+        self.proxy_url = proxy_url
 
         self._idle_drivers: set[_PoolDriverEntry] = set()
         self._in_use_drivers: set[_PoolDriverEntry] = set()
@@ -119,7 +129,13 @@ class DriverPool:
         LOGGER.info("Starting new driver instance")
         user_data_dir = await asyncio.to_thread(create_profile_dir_from_template)
         try:
-            driver: WebDriver = await asyncio.to_thread(create_driver, self.driver_path, self.timeout_seconds, user_data_dir)
+            driver: WebDriver = await asyncio.to_thread(
+                create_driver,
+                self.driver_path,
+                self.timeout_seconds,
+                user_data_dir,
+                self.proxy_url,
+            )
         except Exception:
             await asyncio.to_thread(remove_profile_dir, user_data_dir)
             raise

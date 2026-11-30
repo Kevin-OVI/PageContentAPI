@@ -142,3 +142,16 @@ async def test_extract_cloudflare_error_page(aiohttp_client, app):
 
     assert response.status == 502
     assert (await response.json())["challenge"] == ERROR_PAGE
+
+
+@pytest.mark.asyncio
+async def test_extract_maps_blocked_destination_to_403(aiohttp_client, app, monkeypatch):
+    from page_content_api.validation import BlockedDestinationError
+
+    monkeypatch.setattr(extract_module, "looks_local_host", lambda hostname: False)
+    app["driver_pool"] = FakePool(exc=BlockedDestinationError("redirected"))
+    client = await aiohttp_client(app)
+    response = await client.get("/extract?url=https://example.com")
+
+    assert response.status == 403
+    assert "local/private" in (await response.json())["error"]
