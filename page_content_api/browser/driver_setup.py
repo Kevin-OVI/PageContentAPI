@@ -1,3 +1,4 @@
+import asyncio
 import io
 import logging
 import os
@@ -106,7 +107,7 @@ async def _resolve_download_for_local_chrome(
         session: ClientSession,
         platform_key: str,
 ) -> tuple[str, dict] | None:
-    local_version = detect_local_chrome_version()
+    local_version = await asyncio.to_thread(detect_local_chrome_version)
     if not local_version:
         LOGGER.info("Could not detect installed Chrome version; falling back to stable channel")
         return None
@@ -182,8 +183,32 @@ def resolve_driver_target() -> tuple[str, str]:
     raise DriverDownloadError(f"Unsupported operating system: {platform.system()}")
 
 
+def _install_driver(zip_bytes: bytes, driver_filename: str, driver_path: Path) -> None:
+    """Extracts the driver binary from the downloaded archive (blocking file I/O)."""
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        driver_member = next(
+            (
+                name
+                for name in zf.namelist()
+                if name == driver_filename or name.endswith(f"/{driver_filename}")
+            ),
+            None,
+        )
+        if not driver_member:
+            raise DriverDownloadError(
+                f"Downloaded archive does not contain {driver_filename}",
+            )
+
+        driver_path.parent.mkdir(parents=True, exist_ok=True)
+        with zf.open(driver_member) as source, driver_path.open("wb") as target:
+            target.write(source.read())
+
+    if platform.system().lower() != "windows":
+        driver_path.chmod(driver_path.stat().st_mode | 0o111)
+
+
 async def download_chromedriver() -> tuple[str, Path]:
-    DRIVER_ROOT.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(DRIVER_ROOT.mkdir, parents=True, exist_ok=True)
 
     platform_key, driver_filename = resolve_driver_target()
     LOGGER.info("Resolving ChromeDriver for platform=%s", platform_key)
@@ -206,11 +231,10 @@ async def download_chromedriver() -> tuple[str, Path]:
 
         target_dir = DRIVER_ROOT / version
         driver_path = target_dir / driver_filename
-        if driver_path.exists():
+        if await asyncio.to_thread(driver_path.exists):
             LOGGER.info("Using cached ChromeDriver version=%s at %s", version, driver_path)
             return version, driver_path
 
-        target_dir.mkdir(parents=True, exist_ok=True)
         LOGGER.info("Downloading ChromeDriver version=%s", version)
 
         async with session.get(candidate["url"], timeout=60) as response:
@@ -220,25 +244,7 @@ async def download_chromedriver() -> tuple[str, Path]:
                 )
             zip_bytes = await response.read()
 
-    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-        driver_member = next(
-            (
-                name
-                for name in zf.namelist()
-                if name == driver_filename or name.endswith(f"/{driver_filename}")
-            ),
-            None,
-        )
-        if not driver_member:
-            raise DriverDownloadError(
-                f"Downloaded archive does not contain {driver_filename}",
-            )
-
-        with zf.open(driver_member) as source, driver_path.open("wb") as target:
-            target.write(source.read())
-
-    if platform.system().lower() != "windows":
-        driver_path.chmod(driver_path.stat().st_mode | 0o111)
+    await asyncio.to_thread(_install_driver, zip_bytes, driver_filename, driver_path)
 
     LOGGER.info("ChromeDriver downloaded and extracted to %s", driver_path)
     return version, driver_path

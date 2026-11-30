@@ -139,7 +139,14 @@ class DriverPool:
         except Exception:
             await asyncio.to_thread(remove_profile_dir, user_data_dir)
             raise
-        driver.get(RESET_URL)
+        try:
+            # Must not block the event loop: the egress proxy runs on it, and Chrome's own startup
+            # traffic goes through that proxy.
+            await asyncio.to_thread(driver.get, RESET_URL)
+        except Exception:
+            await asyncio.to_thread(driver.quit)
+            await asyncio.to_thread(remove_profile_dir, user_data_dir)
+            raise
         LOGGER.info("Started new driver instance")
         return _PoolDriverEntry(self, driver, user_data_dir)
 

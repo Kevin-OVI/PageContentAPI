@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -48,7 +49,7 @@ async def handle_extract(request: web.Request) -> web.Response:
         )
 
     hostname = urlparse(url).hostname or ""
-    if looks_local_host(hostname):
+    if await asyncio.to_thread(looks_local_host, hostname):
         LOGGER.warning("Rejecting extract request: local/private hostname=%s", hostname)
         return web.json_response(
             {"error": "Local/private hosts are not allowed."},
